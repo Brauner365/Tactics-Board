@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Guildford AFC — Tactics Board</title>
+<style>
+  :root {
+    --teal: #00E0C6;
+    --red: #E24B4A;
+    --bg: #0B1210;
+    --panel: #131C1A;
+    --panel-2: #1A2523;
+    --line: #24322F;
+    --pitch: #0F1A17;
+    --pitch-line: rgba(0,224,198,0.22);
+    --text: #E8F0EE;
+    --text-dim: #7E948E;
+    --amber: #EF9F27;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-user-select: none; user-select: none; }
+  html, body { background: var(--bg); color: var(--text); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; min-height: 100vh; padding: 14px; gap: 12px; }
+
+  header { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  header h1 { font-size: 16px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+  header .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 10px var(--teal); }
+  header .sub { font-size: 12px; color: var(--text-dim); }
+
+  .layout { display: flex; gap: 12px; flex: 1; align-items: flex-start; flex-wrap: wrap; }
+
+  .board-wrap { flex: 1 1 520px; min-width: 300px; }
+  .pitch {
+    position: relative; width: 100%; aspect-ratio: 68 / 105;
+    background: var(--pitch); border: 1px solid var(--line); border-radius: 10px;
+    overflow: hidden; touch-action: none;
+  }
+  .pitch svg.markings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+  .pitch svg.overlays { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  .token {
+    position: absolute; width: 7.2%; aspect-ratio: 1; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: clamp(9px, 1.9vw, 13px); font-weight: 700; color: #06110E;
+    cursor: grab; transform: translate(-50%, -50%);
+    border: 2px solid rgba(255,255,255,0.85); touch-action: none;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+  }
+  .token.selected { outline: 3px solid #fff; outline-offset: 2px; }
+  .token.dragging { cursor: grabbing; z-index: 40; box-shadow: 0 6px 18px rgba(0,0,0,0.6); }
+  .token .lbl { pointer-events: none; }
+
+  aside {
+    flex: 0 0 220px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 16px;
+  }
+  @media (max-width: 760px) { aside { flex: 1 1 100%; } }
+  .group h2 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin-bottom: 9px; }
+
+  .swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+  .swatch { width: 30px; height: 30px; border-radius: 50%; cursor: pointer; border: 2px solid transparent; }
+  .swatch.active { border-color: #fff; }
+
+  .btn {
+    width: 100%; padding: 9px 10px; background: var(--panel-2); color: var(--text);
+    border: 1px solid var(--line); border-radius: 8px; font-size: 12.5px; cursor: pointer;
+    text-align: left; display: flex; align-items: center; gap: 8px; transition: background 0.12s;
+  }
+  .btn:hover { background: #223330; }
+  .btn.on { border-color: var(--teal); color: var(--teal); }
+  .btn.red.on { border-color: var(--red); color: var(--red); }
+  .btn + .btn { margin-top: 7px; }
+
+  .hint { font-size: 11px; color: var(--text-dim); line-height: 1.5; }
+  .row { display: flex; gap: 7px; }
+  .row .btn { text-align: center; justify-content: center; }
+</style>
+</head>
+<body>
+<header>
+  <span class="dot"></span>
+  <h1>Guildford AFC · Tactics Board</h1>
+  <span class="sub">Transition — space in behind</span>
+</header>
+
+<div class="layout">
+  <div class="board-wrap">
+    <div class="pitch" id="pitch">
+      <svg class="markings" viewBox="0 0 680 1050" preserveAspectRatio="none">
+        <rect x="8" y="8" width="664" height="1034" fill="none" stroke="var(--pitch-line)" stroke-width="2"/>
+        <line x1="8" y1="525" x2="672" y2="525" stroke="var(--pitch-line)" stroke-width="2"/>
+        <circle cx="340" cy="525" r="70" fill="none" stroke="var(--pitch-line)" stroke-width="2"/>
+        <circle cx="340" cy="525" r="4" fill="var(--pitch-line)"/>
+        <rect x="180" y="8" width="320" height="140" fill="none" stroke="var(--pitch-line)" stroke-width="2"/>
+        <rect x="266" y="8" width="148" height="52" fill="none" stroke="var(--pitch-line)" stroke-width="2"/>
+        <rect x="180" y="902" width="320" height="140" fill="none" stroke="var(--pitch-line)" stroke-width="2"/>
+        <rect x="266" y="990" width="148" height="52" fill="none" stroke="var(--pitch-line)" stroke-width="2"/>
+      </svg>
+      <svg class="overlays" id="overlays" viewBox="0 0 680 1050" preserveAspectRatio="none"></svg>
+    </div>
+  </div>
+
+  <aside>
+    <div class="group">
+      <h2>Colour selected</h2>
+      <div class="swatches" id="swatches"></div>
+      <p class="hint" style="margin-top:8px">Tap a player to select, then tap a colour. Double-tap a player to rename.</p>
+    </div>
+
+    <div class="group">
+      <h2>Overlays</h2>
+      <button class="btn red" id="tglSpace" onclick="toggleSpace()">◱ Space in behind</button>
+      <button class="btn" id="tglRuns" onclick="toggleRuns()">↩ Recovery runs</button>
+      <button class="btn" id="tglLines" onclick="toggleLines()">▤ Unit lines</button>
+    </div>
+
+    <div class="group">
+      <h2>Board</h2>
+      <div class="row">
+        <button class="btn" onclick="resetShape()">Reset shape</button>
+        <button class="btn" onclick="clearColours()">Clear colours</button>
+      </div>
+    </div>
+
+    <p class="hint">Drag anyone anywhere. Set up the picture, toggle the red zone to show the gap they leave, then the recovery runs to show the fix.</p>
+  </aside>
+</div>
+
+<script>
+const PITCH_W = 680, PITCH_H = 1050;
+const COLOURS = ['#1D9E75', '#00E0C6', '#378ADD', '#E24B4A', '#EF9F27', '#B07CE0', '#F0F0F0', '#5F5E5A'];
+
+const START = [
+  { id:'gk', lbl:'GK', x:340, y:960, c:'#5F5E5A' },
+  { id:'lb', lbl:'LB', x:180, y:800, c:'#1D9E75' },
+  { id:'cb1',lbl:'CB', x:285, y:820, c:'#1D9E75' },
+  { id:'cb2',lbl:'CB', x:395, y:820, c:'#1D9E75' },
+  { id:'rb', lbl:'RB', x:500, y:800, c:'#1D9E75' },
+  { id:'lw', lbl:'LW', x:120, y:250, c:'#1D9E75' },
+  { id:'cm1',lbl:'CM', x:255, y:360, c:'#378ADD' },
+  { id:'cm2',lbl:'CM', x:425, y:360, c:'#378ADD' },
+  { id:'rw', lbl:'RW', x:560, y:250, c:'#1D9E75' },
+  { id:'ten',lbl:'10', x:340, y:340, c:'#E24B4A' },
+  { id:'st', lbl:'ST', x:340, y:190, c:'#E24B4A' },
+  { id:'op', lbl:'OP', x:360, y:250, c:'#F0F0F0' },
+];
+
+let players = [];
+let selected = null;
+let showSpace = false, showRuns = false, showLines = false;
+
+const pitch = document.getElementById('pitch');
+const overlays = document.getElementById('overlays');
+
+function buildSwatches() {
+  const box = document.getElementById('swatches');
+  box.innerHTML = '';
+  COLOURS.forEach(c => {
+    const s = document.createElement('div');
+    s.className = 'swatch'; s.style.background = c;
+    s.onclick = () => applyColour(c);
+    s.dataset.c = c;
+    box.appendChild(s);
+  });
+}
+
+function render() {
+  document.querySelectorAll('.token').forEach(t => t.remove());
+  players.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'token' + (selected === p.id ? ' selected' : '');
+    el.style.left = (p.x / PITCH_W * 100) + '%';
+    el.style.top = (p.y / PITCH_H * 100) + '%';
+    el.style.background = p.c;
+    el.style.color = luminance(p.c) > 0.55 ? '#06110E' : '#fff';
+    el.dataset.id = p.id;
+    el.innerHTML = '<span class="lbl">' + p.lbl + '</span>';
+    attachDrag(el, p);
+    pitch.appendChild(el);
+  });
+  markActiveSwatch();
+}
+
+function luminance(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = (n>>16)&255, g = (n>>8)&255, b = n&255;
+  return (0.299*r + 0.587*g + 0.114*b) / 255;
+}
+
+function attachDrag(el, p) {
+  let startX, startY, ox, oy, moved = false;
+  const down = e => {
+    e.preventDefault();
+    const pt = e.touches ? e.touches[0] : e;
+    startX = pt.clientX; startY = pt.clientY; ox = p.x; oy = p.y; moved = false;
+    el.classList.add('dragging');
+    document.addEventListener('mousemove', move); document.addEventListener('mouseup', up);
+    document.addEventListener('touchmove', move, {passive:false}); document.addEventListener('touchend', up);
+  };
+  const move = e => {
+    e.preventDefault();
+    const pt = e.touches ? e.touches[0] : e;
+    const rect = pitch.getBoundingClientRect();
+    const dx = (pt.clientX - startX) / rect.width * PITCH_W;
+    const dy = (pt.clientY - startY) / rect.height * PITCH_H;
+    if (Math.abs(pt.clientX-startX) > 3 || Math.abs(pt.clientY-startY) > 3) moved = true;
+    p.x = Math.max(20, Math.min(PITCH_W-20, ox + dx));
+    p.y = Math.max(20, Math.min(PITCH_H-20, oy + dy));
+    el.style.left = (p.x / PITCH_W * 100) + '%';
+    el.style.top = (p.y / PITCH_H * 100) + '%';
+    if (showLines || showRuns || showSpace) drawOverlays();
+  };
+  const up = () => {
+    el.classList.remove('dragging');
+    document.removeEventListener('mousemove', move); document.removeEventListener('mouseup', up);
+    document.removeEventListener('touchmove', move); document.removeEventListener('touchend', up);
+    if (!moved) selectPlayer(p.id);
+  };
+  el.addEventListener('mousedown', down);
+  el.addEventListener('touchstart', down, {passive:false});
+  el.addEventListener('dblclick', e => { e.preventDefault(); renamePlayer(p); });
+}
+
+function selectPlayer(id) { selected = (selected === id ? null : id); render(); }
+
+function renamePlayer(p) {
+  const v = prompt('Label for this player:', p.lbl);
+  if (v !== null && v.trim()) { p.lbl = v.trim().slice(0, 4); render(); }
+}
+
+function applyColour(c) {
+  if (!selected) return;
+  const p = players.find(x => x.id === selected);
+  if (p) { p.c = c; render(); }
+}
+
+function markActiveSwatch() {
+  const p = players.find(x => x.id === selected);
+  document.querySelectorAll('.swatch').forEach(s =>
+    s.classList.toggle('active', p && s.dataset.c === p.c));
+}
+
+function clearColours() { players.forEach(p => p.c = '#1D9E75'); render(); }
+function resetShape() { players = JSON.parse(JSON.stringify(START)); selected = null; render(); drawOverlays(); }
+
+function toggleSpace() { showSpace = !showSpace; document.getElementById('tglSpace').classList.toggle('on', showSpace); drawOverlays(); }
+function toggleRuns() { showRuns = !showRuns; document.getElementById('tglRuns').classList.toggle('on', showRuns); drawOverlays(); }
+function toggleLines() { showLines = !showLines; document.getElementById('tglLines').classList.toggle('on', showLines); drawOverlays(); }
+
+function P(id) { return players.find(x => x.id === id); }
+
+function drawOverlays() {
+  let s = '';
+  if (showSpace) {
+    const lw = P('lw'), rw = P('rw'), cm1 = P('cm1'), cm2 = P('cm2'), lb = P('lb'), rb = P('rb');
+    const topY = Math.max(lw?.y||250, rw?.y||250) + 30;
+    const botY = Math.min(lb?.y||800, rb?.y||800) - 30;
+    const leftX = Math.min(lw?.x||120, lb?.x||180) - 10;
+    const rightX = Math.max(rw?.x||560, rb?.x||500) + 10;
+    s += `<rect x="${leftX}" y="${topY}" width="${rightX-leftX}" height="${botY-topY}" fill="rgba(226,75,74,0.18)" stroke="#E24B4A" stroke-width="2.5" stroke-dasharray="10 8" rx="8"/>`;
+    s += `<text x="${(leftX+rightX)/2}" y="${(topY+botY)/2}" fill="#E24B4A" font-size="26" font-weight="700" text-anchor="middle" font-family="sans-serif">space in behind</text>`;
+  }
+  if (showLines) {
+    const cm1 = P('cm1'), cm2 = P('cm2'), cb1 = P('cb1'), cb2 = P('cb2');
+    const midY = ((cm1?.y||360)+(cm2?.y||360))/2;
+    const defY = ((cb1?.y||820)+(cb2?.y||820))/2;
+    s += `<line x1="90" y1="${midY}" x2="590" y2="${midY}" stroke="rgba(0,224,198,0.5)" stroke-width="2" stroke-dasharray="6 6"/>`;
+    s += `<line x1="90" y1="${defY}" x2="590" y2="${defY}" stroke="rgba(0,224,198,0.5)" stroke-width="2" stroke-dasharray="6 6"/>`;
+  }
+  if (showRuns) {
+    const lw = P('lw'), rw = P('rw'), lb = P('lb'), rb = P('rb');
+    s += arrow(lw.x, lw.y, lb.x-20, lb.y-40, '#00E0C6');
+    s += arrow(rw.x, rw.y, rb.x+20, rb.y-40, '#00E0C6');
+  }
+  overlays.innerHTML = `<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></marker></defs>` + s;
+}
+
+function arrow(x1, y1, x2, y2, col) {
+  return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="3.5" stroke-dasharray="12 8" marker-end="url(#ah)"/>`;
+}
+
+buildSwatches();
+resetShape();
+</script>
+</body>
+</html>
